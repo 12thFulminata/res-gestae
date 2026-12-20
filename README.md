@@ -4,7 +4,7 @@ A research assistant for Roman history that answers **only from the ancient prim
 
 The name comes from the *Res Gestae Divi Augusti*, Augustus's own account of his achievements.
 
-> **Status: in progress.** The retrieval layer is built and evaluated. Answer generation (RAG), the web demo and more sources are next. The development notebooks live in [`llm-foundations`](https://github.com/12thFulminata/llm-foundations) (`01-api-basics` to `03-embeddings`) and will move here as the pipeline takes shape.
+> **Status: in progress.** The retrieval layer, including a cross-encoder reranker, is built and evaluated. Answer generation (RAG), the web demo and more sources are next. The development notebooks live in [`llm-foundations`](https://github.com/12thFulminata/llm-foundations) (`01-api-basics` to `03-embeddings`); the final pipeline will be rewritten here as clean Python modules.
 
 ## Why
 
@@ -43,6 +43,20 @@ With the right chapter in context, generation is at its ceiling, so **retrieval 
 - **Gold v4:** 25 hard questions: cross-Life, chapters that never name the emperor, and decoy chapters on the same theme.
 - **Header:** each chunk is embedded with a prefix such as `Suetonius, Galba 9:`, because many chapters only say "he".
 
+**Reranking: bge-base + header top 30, reranked to the top 5**
+
+| Reranker | v3 | v3, original wording | v4 | Hits on v3 + v4 (of 50) | ms per question (T4) |
+|---|---|---|---|---|---|
+| None | 0.92 | 1.00 | 0.84 | 44 | |
+| ms-marco-MiniLM-L6-v2 | 0.80 | 0.96 | 0.96 | 44 | 108 |
+| bge-reranker-base | 0.72 | 0.88 | 0.92 | 41 | |
+| **bge-reranker-v2-m3, fp16** (chosen) | **0.96** | 0.96 | **0.96** | **48** | 410 |
+
+- **Pool of 30:** with headers, the gold chapter is in bge's top 30 for every v3 and v4 question (recall@30 = 1.00). Without headers it is capped at 0.88 on v3.
+- **Word overlap:** MiniLM ranks by shared words. On one paraphrased question the answer chunk scored −6.32; with the source's own wording, 2.99.
+- **fp16:** same recall and the same missed questions as float32, at 410 ms per question instead of 1,727.
+- **v3, original wording:** the same 25 v3 questions in their pre-paraphrase wording, used to separate wording effects from model quality.
+  
 ## Stack
 
 Python · sentence-transformers · Hugging Face Hub · NumPy · Google Gemini API (`google-genai`, Gemma 4 for development, Gemini Flash Lite for evals) · Pydantic structured output · Google Colab (T4 GPU)
@@ -53,7 +67,7 @@ Python · sentence-transformers · Hugging Face Hub · NumPy · Google Gemini AP
 - [x] Gold eval sets v1 to v4 and a reusable scorer (chapter, quote, refusals)
 - [x] No-source baseline and oracle-context ceiling
 - [x] Sentence-aware chunking and embedding model comparison
-- [ ] Cross-encoder reranker over the top 30
+- [x] Cross-encoder reranker over the top 30
 - [ ] Hybrid search (BM25 + vectors)
 - [ ] RAG answers with citations and refusals
 - [ ] Gradio demo on Hugging Face Spaces
